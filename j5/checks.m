@@ -1,12 +1,14 @@
-%% J5 CYCLOIDAL DRIVE - DESIGN CALCULATION (compact NEMA17 drive)
+%% J5 CYCLOIDAL DRIVE - DESIGN CALCULATION v2 (compact NEMA17 drive)
 % Wrist pitch joint. Rotating housing = output, faceplate + carrier + M5 output pins fixed.
-% 2x 6807 (35x47x7) housing | 2x 6702 (15x21x4) eccentric | 2x 6001 shaft ends | Zp=20 / Zd=19
-%   geometry from the compact-drive design (PCD 48, e = 0.75, bare M5 on PCD 30)
-%   J5 load case: gravity torque acts ON the joint axis (wrist pitch), not as tilt
-%   Hertz uses the real disc curvature at each pin contact (no hard-coded rho_d)
-%   bearing L10 at operating torque, static s0 at stall torque
-%   6807 pair carries the two-disc reaction couple + link overhang
-%   extra packaging checks (housing wall, bolt vs bearing seats, undercut, orbit clearance)
+% 2x 6807 (35x47x7) housing | 2x 6702 (15x21x4) eccentric | 2x 608 (8x22x7) shaft ends | Zp=20 / Zd=19
+% v2 changes vs v1:
+%   - ring pins dia 4.5 (was 5), disc thickness 5.0 (was 4.75)
+%   - shaft-end bearings 608 (was 6001), eccentric shaft printed PLA (was 6061 Al)
+%   - axial stack (output-pin span, 6807 spacing, shaft span, disc positions) now derived from parts
+%   - 6702 load = ring-pin resultant + output-pin resultant (v1 ignored output pins), swept over phase
+%   - 6807 couple uses ring-pin resultant on housing (v1 used eccentric bearing force)
+%   - NEW: shaft bending + torsion stress, shaft deflection vs e, 608 static check, axial clearance in summary
+%   - NEW: back-driven stall torque printed (T_hold*i/eta) - set use_backdrive = true to design for it
 % SI units (m, N, kg, s, Pa). Section 14 gives MAX ALLOWABLE loads.
 clear; clc;
 
@@ -15,18 +17,20 @@ clear; clc;
 Zp     = 20;          % ring pins
 Zd     = 19;          % disc lobes
 Rp     = 24e-3;       % ring pin circle RADIUS (PCD 48)
-rp     = 2.5e-3;      % ring pin radius (dia 5 x 10). Dia 4 pins: rp = 2.0e-3, rr_prof = 2.1e-3
-L_rp   = 10e-3;       % ring pin length
+rp     = 2.25e-3;     % ring pin radius (dia 4.5 hardened dowel)
+L_rp   = 10e-3;       % ring pin length  <-- MEASURE: 2 discs + gap now = 10.5 mm
 e      = 0.75e-3;     % eccentricity
-t_d    = 4.75e-3;     % disc thickness (each)
+t_d    = 5.0e-3;      % disc thickness (each)
 n_d    = 2;           % discs, 180 deg phased
 gap_d  = 0.5e-3;      % spacer between discs
-rr_prof= rp + 0.1e-3; % pin radius used in disc profile (0.1 mm clearance)
+rr_prof= rp + 0.1e-3; % pin radius used in disc profile (0.1 mm clearance) - disc MUST be cut for dia 4.5
+c_ax   = 0.5e-3;      % axial clearance disc stack <-> faceplate/carrier (each side)
+L_stack= n_d*t_d + gap_d;   % disc stack length
 
 % Housing
 D_bore  = 47e-3;      % housing bore (= 6807 OD)
-D_house = 54e-3;      % housing OD as modelled 
-w_min   = 1.0e-3;     % min printed wall [m] 
+D_house = 54e-3;      % housing OD as modelled
+w_min   = 1.0e-3;     % min printed wall [m]
 
 % Output pins (bare M5 SHCS, threads in contact)
 Zw    = 6;            % no. of output pins
@@ -37,51 +41,56 @@ D_hole= 6.5e-3;       % disc output hole = 4.83 + 2e + 0.15 -> 6.5
 f_thr = 0.5;          % bare thread crests: ~50% real bearing area vs smooth pin (ASSUMED)
 D_bclr= 5.0e-3;       % bolt clearance hole in faceplate/carrier boss
 D_ins = 7.0e-3;       % M5 heat-set insert OD
-pin_support = 'simple';   % bolt clamped faceplate carrier plate
+pin_support = 'simple';   % bolt clamped faceplate <-> carrier plate
 a_w   = 6e-3;         % (cantilever only)
-L_w   = 11e-3;        % span boss face  carrier face (0.5 + 10 + 0.5)
+L_w   = 2*c_ax + L_stack; % span boss face -> carrier face
 
-% Eccentric shaft Ø5 motor shaft, 6702 lobes Ø15, 6001 seats Ø12)
+% Eccentric shaft (printed PLA, 5 mm motor shaft bore, 6702 lobes dia 15, 608 seats dia 8)
 d_lobe = 15e-3;       % 6702 bore
 D_ecc  = 21e-3;       % 6702 OD = disc centre bore
-d_sh   = 12e-3;       % smallest shaft OD (6001 seat)
+d_sh   = 8e-3;        % smallest shaft OD (608 seat) - used over the whole span (conservative)
 d_sh_i = 5e-3;        % motor shaft bore (hollow section)
-E_sh   = 70e9;        % 6061 Al. Printed PLA shaft: 3e9 
-D_se   = 28e-3;       % shaft-end bearing OD (6001). 608 = 22e-3, 6702 = 21e-3
-x_c1   = 6.875e-3;    % shaft-end bearing 1 centre
-x_c2   = x_c1 + t_d + gap_d;  % disc 2 mid-plane
-L_sh   = 19e-3;       % shaft-end bearing to bearing span
+E_sh   = 3.0e9;       % printed PLA
+D_se   = 22e-3;       % shaft-end bearing OD (608)
+B_se   = 7e-3;        % shaft-end bearing width (608)
+L_sh   = B_se + 2*c_ax + L_stack;       % 608 centre-to-centre
+x_c1   = B_se/2 + c_ax + t_d/2;         % disc 1 mid-plane from 608 #1 centre
+x_c2   = x_c1 + t_d + gap_d;            % disc 2 mid-plane
+sig_shaft_allow = 20e6;                 % printed PLA shaft, layer-limited + creep (ASSUMED)
+% NOTE: if the steel motor shaft runs through the full eccentric, it carries most of the bending
+%       and this check is very conservative.
 
 % Materials
 E_pl   = 3.0e9;  nu_pl = 0.36;   % Sunlu PLA 2.0 (printed, ~3 GPa)
 rho_pl = 1240;
 infill = 0.20;
 f_wall = 0.40;                    % solid wall/skin volume fraction
-sig_contact_allow = 45e6;         % PLA Hertz allowable
-sig_bear_allow    = 25e6;         % PLA crush allowable (projected area)
+sig_contact_allow = 45e6;         % PLA Hertz allowable (ASSUMED)
+sig_bear_allow    = 25e6;         % PLA crush allowable (projected area, ASSUMED)
 E_st = 200e9;   nu_st = 0.30;
 Sy_bolt = 640e6;                  % 8.8 bolt
 SF_req_bolt = 2.0;
 s0_req = 2.0;                     % required static bearing SF
 
-% Bearings (C / C0 [N]) - 6702 values are generic catalogue (NSK/ZWZ)
+% Bearings (C / C0 [N])
 derate = 0.7;
-C_6702 = 0.94e3*derate;  C0_6702 = 0.59e3*derate;
-C_6001 = 5.40e3*derate;  C0_6001 = 2.36e3*derate;
+C_6702 = 0.94e3*derate;  C0_6702 = 0.59e3*derate;   % generic catalogue (NSK/ZWZ) - verify your brand
+C_608  = 3.45e3*derate;  C0_608  = 1.37e3*derate;   % SKF 608
 C_6807 = 4.36e3*derate;  C0_6807 = 3.35e3*derate;   % SKF 61807
-a_6807 = 18e-3;       % 6807 centre-to-centre (3.5 + 0.5 + 10 + 0.5 + 3.5)
+B_6807 = 7e-3;
+a_6807 = B_6807 + 2*c_ax + L_stack;   % 6807 centre-to-centre
 
 % J5 load case: wrist pitch, link horizontal (worst case)
 m_w5   = 0.60;        % J6 motor + J6 gearbox + gripper [kg]
 L_w5   = 0.06;        % their COM from J5 axis [m]
 m_pl   = 1.0;         % payload [kg]
 L_pl   = 0.12;        % payload from J5 axis [m]
-z_off  = 25e-3;       % axial offset: link load plane -> 6807 pair centre 
+z_off  = 25e-3;       % axial offset: link load plane -> 6807 pair centre
 
 % Motor / motion
 T_hold = 0.65;        % NEMA17 holding torque [Nm]
 T_pull = 0.45;        % pull-out at ~100 rpm, TMC2209 @ 24 V
-J_m    = 8.0e-6;      % rotor inertia [kg m^2] 
+J_m    = 8.0e-6;      % rotor inertia [kg m^2]
 eta    = 0.80;        % gearbox efficiency
 w_out_deg = 30;       % max output speed [deg/s]
 t_acc  = 0.20;        % accel time [s]
@@ -90,26 +99,23 @@ zeta   = 0.03;        % damping ratio
 backlash_arcmin = 10; % upper bound
 k_struct_factor = 0.5;% printed housing/carrier compliance knock-down
 f_n_min = 10;         % min natural frequency for a wrist [Hz]
+use_backdrive = false;% true: design to T_hold*i/eta (external load back-drives a holding motor)
 
 g = 9.81;
 
 % 1. GEOMETRY / PACKAGING CHECKS
-% R_tip = Rp - rr + e ; R_root = Rp - rr - e ; hole = d + 2e + clr
-% w1 = bore->hole wall ; w2 = hole->root wall
 R_tip  = Rp - rr_prof + e;   R_root = Rp - rr_prof - e;
-w1 = Rw - D_hole/2 - D_ecc/2;
-w2 = R_root - Rw - D_hole/2;
-ax_cl = L_rp - (n_d*t_d + gap_d);
+w1 = Rw - D_hole/2 - D_ecc/2;             % bore -> hole wall
+w2 = R_root - Rw - D_hole/2;              % hole -> root wall
+ax_cl = L_rp - L_stack;                   % ring pin length vs disc stack
 K1 = e*Zp/Rp;
 w_house = D_house/2 - (Rp + rp);          % wall behind ring pins
 pin_gap = 2*pi*Rp/Zp - 2*rp;              % web between pin grooves
 orbit_cl= D_bore/2 - (R_tip + e);         % disc max reach vs housing bore
-% bolt vs 6807 inner race (seat is Ø35 boss): bolt outer edge must stay inside r = 17.5
-bolt_6807 = 35e-3/2 - (Rw + D_bclr/2);
-% bolt/insert vs shaft-end bearing seat in the faceplate/carrier
-bolt_se   = (Rw - max(D_bclr,D_ins)/2) - D_se/2;
-% motor-bore wall in eccentric lobe
-w_ecc = d_lobe/2 - d_sh_i/2 - e;
+bolt_6807 = 35e-3/2 - (Rw + D_bclr/2);    % bolt edge vs 6807 inner seat (r = 17.5)
+bolt_se   = (Rw - max(D_bclr,D_ins)/2) - D_se/2;   % bolt/insert vs 608 seat
+w_ecc = d_lobe/2 - d_sh_i/2 - e;          % motor-bore wall in eccentric lobe
+w_seat= d_sh/2 - d_sh_i/2;                % motor-bore wall under 608 seat
 
 % Undercut: min convex radius of the pitch curve must exceed rr_prof
 tt = linspace(0,2*pi,200001);
@@ -124,9 +130,10 @@ fprintf(' hole dia = %.2f mm | wall bore-hole = %.2f mm | wall hole-root = %.2f 
         D_hole*1e3, w1*1e3, w2*1e3, w_min*1e3);
 fprintf(' housing wall behind pins = %.2f mm | pin web = %.2f mm | orbit clearance = %.2f mm\n', ...
         w_house*1e3, pin_gap*1e3, orbit_cl*1e3);
-fprintf(' bolt -> 6807 seat = %.3f mm | bolt/insert -> shaft-end bearing seat = %.2f mm | eccentric wall = %.2f mm\n', ...
-        bolt_6807*1e3, bolt_se*1e3, w_ecc*1e3);
-fprintf(' ring pin axial clearance = %.2f mm\n', ax_cl*1e3);
+fprintf(' bolt -> 6807 seat = %.3f mm | bolt/insert -> 608 seat = %.2f mm | eccentric wall = %.2f mm | 608 seat wall = %.2f mm\n', ...
+        bolt_6807*1e3, bolt_se*1e3, w_ecc*1e3, w_seat*1e3);
+fprintf(' ring pin axial clearance = %.2f mm | stack = %.1f mm | spans: out pin %.1f, 6807 %.1f, 608 %.1f mm\n', ...
+        ax_cl*1e3, L_stack*1e3, L_w*1e3, a_6807*1e3, L_sh*1e3);
 
 % 2. KINEMATICS
 i_g   = Zp/(Zp-Zd);
@@ -135,8 +142,6 @@ n_in  = w_out*i_g*60/(2*pi);
 fprintf('--- 2. Kinematics ---\n i = %.0f | input = %.0f rpm\n', i_g, n_in);
 
 % 3. J5 LOAD (gravity torque on the joint axis)
-% T_grav = g (m_w5 L_w5 + m_pl L_pl) ; J_L = m_w5 L_w5^2 + m_pl L_pl^2 (point masses)
-% Radial on 6807 pair F_r = g (m_w5 + m_pl) at axial offset z_off -> M_tilt = F_r z_off
 J_L    = m_w5*L_w5^2 + m_pl*L_pl^2;
 T_grav = g*(m_w5*L_w5 + m_pl*L_pl);
 F_r    = g*(m_w5 + m_pl);
@@ -146,20 +151,23 @@ fprintf('--- 3. Load ---\n J_L = %.4f kg m^2 | inertia ratio = %.1f:1 | T_grav =
         J_L, J_ratio, T_grav, F_r, M_tilt);
 
 % 4. TORQUE
-% T_out = T_grav + J_L alpha + T_fric ; T_mot = T_out/(i eta) + J_m alpha i
-% Strength checks use motor stall at output: T_des = T_hold i eta (crash / stall case)
 alpha = w_out/t_acc;
 T_out = T_grav + J_L*alpha + T_fric;
 T_mot = T_out/(i_g*eta) + J_m*alpha*i_g;
-T_des = T_hold*i_g*eta;
+T_fwd = T_hold*i_g*eta;          % motor drives into a stall
+T_bck = T_hold*i_g/eta;          % external load back-drives the holding motor until it slips
+if use_backdrive, T_des = T_bck; else, T_des = T_fwd; end
 fprintf('--- 4. Torque ---\n alpha = %.2f rad/s^2 | T_out = %.2f Nm | T_motor = %.3f Nm | SF pull-out = %.2f\n', ...
         alpha, T_out, T_mot, T_pull/T_mot);
-fprintf(' design (stall) torque at output T_des = %.2f Nm\n', T_des);
+fprintf(' stall torque at output: driving %.2f Nm | back-driven %.2f Nm | design T_des = %.2f Nm\n', T_fwd, T_bck, T_des);
 
-% 5. RING PIN FORCES (per disc)
-% Contact normal of pin i passes through pitch point P = (e Zp, 0); disc centre (e,0)
-% l_i = lever about disc centre ; F_i = Fmax l_i/l_max ; T_d = sum F_i l_i
-T_d  = T_des/n_d*1.1;
+% 5. RING PIN + OUTPUT PIN FORCES (per disc)
+% Ring: contact normal of pin i passes through pitch point P = (e Zp, 0); disc centre (e,0)
+%       l_i = lever about disc centre ; F_i = Fmax l_i/l_max ; T_d = sum F_i l_i
+% Output: hole centre = pin centre + (e,0) -> every contact force on disc acts along -x,
+%       active where it opposes ring torque (sin th < 0), Q_j = Q_max |sin th_j|
+% Eccentric (6702) load = -(ring resultant + output resultant), worst over output-pin phase
+T_d  = T_des/n_d*1.1;                      % 1.1 = load-sharing factor between discs
 phi  = (0:Zp-1)'*2*pi/Zp;
 Pin  = Rp*[cos(phi) sin(phi)];
 nvec = [e*Zp 0] - Pin;   nvec = nvec./sqrt(sum(nvec.^2,2));
@@ -168,22 +176,29 @@ l    = rel(:,1).*nvec(:,2) - rel(:,2).*nvec(:,1);
 act  = l > 1e-9;
 Fmax = T_d/sum(l(act).^2/max(l(act)));
 F    = zeros(Zp,1);  F(act) = Fmax*l(act)/max(l(act));
-Fvec = sum(F.*nvec,1);
-F_ecc = norm(Fvec);                        % resultant on each 6702 (stall)
-fprintf('--- 5. Ring pins ---\n T/disc = %.2f Nm | Fmax = %.0f N (approx %.0f) | loaded pins = %d | F on 6702 = %.0f N\n', ...
-        T_d, Fmax, 4*T_d/(K1*Zd*Rp), nnz(act), F_ecc);
+F_ring = sum(F.*nvec,1);                   % ring-pin resultant on disc
+ph = linspace(0,2*pi/Zw,361);  F_ecc = 0;  Q_max = 0;
+for p = ph
+    th = (0:Zw-1)'*2*pi/Zw + p;
+    s  = -sin(th);  s(s<0) = 0;            % active output pins
+    Qm = T_d/(Rw*sum(s.^2));
+    F_outp = [-Qm*sum(s) 0];
+    Fe = norm(F_ring + F_outp);
+    if Fe > F_ecc, F_ecc = Fe; end
+    if Qm > Q_max, Q_max = Qm; end
+end
+fprintf('--- 5. Ring/output pins ---\n T/disc = %.2f Nm | Fmax = %.0f N (approx %.0f) | loaded pins = %d\n', ...
+        T_d, Fmax, 4*T_d/(K1*Zd*Rp), nnz(act));
+fprintf(' ring resultant = %.0f N | F on 6702 (ring + output pins, worst phase) = %.0f N\n', norm(F_ring), F_ecc);
 
 % 6. HERTZ CONTACT pin-disc (real disc curvature at each contact point)
-% Disc profile (centre at origin) shifted by (e,0); contact point c_i = pin_i + rp n_i
-% Signed disc radius rho (convex +, concave -): 1/R* = 1/rp + 1/rho
-% p_i = sqrt(F_i E*/(pi L R*)) ; b_i = sqrt(4 F_i R*/(pi L E*))
 t   = linspace(0,2*pi,20001);
 psi = atan(sin((1-Zp)*t)./(Rp/(e*Zp) - cos((1-Zp)*t)));
 xd  =  Rp*cos(t) - rr_prof*cos(t+psi) - e*cos(Zp*t) + e;
 yd  = -Rp*sin(t) + rr_prof*sin(t+psi) + e*sin(Zp*t);
 dxd = gradient(xd,t); dyd = gradient(yd,t);
 kd  = (dxd.*gradient(dyd,t) - dyd.*gradient(dxd,t))./(dxd.^2+dyd.^2).^1.5;
-sgn = sign(sum(xd(1:end-1).*diff(yd) - yd(1:end-1).*diff(xd)));    % profile runs CW -> flip so convex = +
+sgn = sign(sum(xd(1:end-1).*diff(yd) - yd(1:end-1).*diff(xd)));
 Estar = 1/((1-nu_st^2)/E_st + (1-nu_pl^2)/E_pl);
 p_pin = zeros(Zp,1); Rst_pin = inf(Zp,1);
 for k = find(act)'
@@ -201,7 +216,6 @@ fprintf('--- 6. Contact ---\n worst pin #%d: F = %.0f N | R* = %.2f mm | b = %.3
         kp, F(kp), Rstar*1e3, b_h*1e3, p_max/1e6, SF_contact);
 
 % 7. RING PIN GROOVE (housing)
-% depth h = (Rp + rp) - bore radius ; beta = acos((rp-h)/rp) ; gam = force angle vs radial
 h_gr  = (Rp + rp) - D_bore/2;
 beta  = acosd((rp-h_gr)/rp);
 rhat  = Pin./sqrt(sum(Pin.^2,2));
@@ -212,10 +226,8 @@ SF_gr  = sig_bear_allow/sig_gr;
 fprintf('--- 7. Housing groove ---\n depth = %.2f mm | half wrap = %.1f deg | max force angle = %.1f deg | crush = %.2f MPa | SF = %.1f\n', ...
         h_gr*1e3, beta, gam_max, sig_gr/1e6, SF_gr);
 
-% 8. OUTPUT PINS
-% Q_max = 4 T_d/(Zw Rw) ; simple: M = Q L/4, delta = Q L^3/(48EI)
-% hole crush = Q/(d t f_thr) (bare thread -> reduced real area)
-Q_max = 4*T_d/(Zw*Rw);
+% 8. OUTPUT PINS (bare M5)
+% simple support, conservative centre load: M = Q L/4, delta = Q L^3/(48EI)
 I_w   = pi*d_w^4/64;
 if strcmp(pin_support,'cantilever')
     M_w = Q_max*a_w;   k_w = 3*E_st*I_w/a_w^3;
@@ -230,35 +242,43 @@ SF_hole = sig_bear_allow/sig_hole;
 fprintf('--- 8. Output pins ---\n Q_max = %.0f N | bending = %.0f MPa (SF %.1f) | defl = %.2f um | hole crush = %.1f MPa (SF %.2f)\n', ...
         Q_max, sig_w/1e6, SF_w, dl_w*1e6, sig_hole/1e6, SF_hole);
 
-% 9. ECCENTRIC SHAFT (hollow Al sleeve)
-% Simply supported between shaft-end bearings, +F at x1, -F at x2 (180 deg discs)
+% 9. ECCENTRIC SHAFT (hollow printed PLA)
+% Simply supported between 608s, +F at x1, -F at x2 (180 deg discs)
 I_sh = pi*(d_sh^4 - d_sh_i^4)/64;
+J_sh = 2*I_sh;
 yP = @(Fp,a,x) ((x<=a).*(Fp*(L_sh-a).*x.*(L_sh^2-(L_sh-a)^2-x.^2)) + ...
                 (x>a ).*(Fp*a.*(L_sh-x).*(L_sh^2-a^2-(L_sh-x).^2)))/(6*L_sh*E_sh*I_sh);
 xs   = linspace(0,L_sh,401);
 ysh  = yP(F_ecc,x_c1,xs) - yP(F_ecc,x_c2,xs);
+y_max= max(abs(ysh));
 R_se = F_ecc*(x_c2-x_c1)/L_sh;
-fprintf('--- 9. Shaft ---\n max deflection (stall) = %.2f um | shaft-end bearing load = %.0f N each\n', ...
-        max(abs(ysh))*1e6, R_se);
+M_sh = R_se*max(x_c1, L_sh-x_c2);           % peak bending moment (under a disc)
+sig_b= M_sh*(d_sh/2)/I_sh;
+tau_t= T_hold*(d_sh/2)/J_sh;                % motor stall torque through shaft
+sig_vm = sqrt(sig_b^2 + 3*tau_t^2);
+SF_sh  = sig_shaft_allow/sig_vm;
+fprintf('--- 9. Shaft ---\n max deflection (stall) = %.1f um (= %.0f%% of e) | 608 load = %.0f N each\n', ...
+        y_max*1e6, 100*y_max/e, R_se);
+fprintf(' bending = %.1f MPa | torsion = %.1f MPa | von Mises = %.1f MPa | SF = %.2f\n', ...
+        sig_b/1e6, tau_t/1e6, sig_vm/1e6, SF_sh);
 
 % 10. BEARINGS
-% L10 [h] = (C/P)^3 1e6/(60 n) at OPERATING torque (forces scale with torque)
-% s0 = C0/P0 at STALL torque
-% 6807 pair: two-disc couple F_ecc (t_d+gap)/a + link load F_r/2 + M_tilt/a
-kT     = T_out/T_des;                       % operating / stall
+% L10 [h] = (C/P)^3 1e6/(60 n) at OPERATING torque ; s0 = C0/P0 at STALL torque
+% 6807 pair: housing couple from ring-pin resultants + link load F_r/2 + M_tilt/a
+kT     = T_out/T_des;
 F_6702_op = F_ecc*kT;
-L10_6702 = (C_6702/F_6702_op)^3*1e6/(60*n_in);   s0_6702 = C0_6702/F_ecc;
-L10_6001 = (C_6001/max(R_se*kT,1))^3*1e6/(60*n_in); s0_6001 = C0_6001/max(R_se,1);
-F_cpl  = F_ecc*(t_d+gap_d)/a_6807;          % disc couple reacted by 6807 pair (stall)
+L10_6702 = (C_6702/F_6702_op)^3*1e6/(60*n_in);     s0_6702 = C0_6702/F_ecc;
+L10_608  = (C_608/max(R_se*kT,1))^3*1e6/(60*n_in);  s0_608  = C0_608/max(R_se,1);
+F_cpl  = norm(F_ring)*(t_d+gap_d)/a_6807;
 P_6807 = F_cpl + F_r/2 + M_tilt/a_6807;
 s0_6807 = C0_6807/P_6807;
 L10_6807 = (C_6807/(F_cpl*kT + F_r/2 + M_tilt/a_6807))^3*1e6/(60*n_in/i_g);
 fprintf('--- 10. Bearings ---\n');
 fprintf(' 6702: op load = %.0f N | L10 = %.0f h | stall s0 = %.2f (need %.1f)\n', F_6702_op, L10_6702, s0_6702, s0_req);
-fprintf(' 6001: L10 = %.0f h | s0 = %.1f\n', L10_6001, s0_6001);
+fprintf(' 608 : L10 = %.0f h | s0 = %.2f\n', L10_608, s0_608);
 fprintf(' 6807: stall load = %.0f N (couple %.0f) | s0 = %.1f | L10 = %.0f h\n', P_6807, F_cpl, s0_6807, L10_6807);
 
-% 11. TORSIONAL STIFFNESS
+% 11. TORSIONAL STIFFNESS (crude: linearised Hertz, not load dependent)
 k_c    = pi/4*Estar*t_d;
 k_mesh = sum(k_c*l(act).^2);
 k_out  = k_w*Rw^2*Zw/4;
@@ -271,8 +291,8 @@ fprintf('--- 11. Stiffness [Nm/rad] ---\n mesh = %.0f | output pins = %.0f | gea
 % 12. RINGING
 wn = sqrt(k_t/J_L);  fn = wn/(2*pi);  fd = fn*sqrt(1-zeta^2);
 ts = 4/(zeta*wn);
-f_in = n_in/60;  f_mesh = f_in*Zp/Zd;
-fprintf('--- 12. Ringing ---\n fn = %.1f Hz | settling = %.2f s | f_in = %.2f Hz | f_mesh = %.2f Hz\n', fn, ts, f_in, f_mesh);
+f_in = n_in/60;
+fprintf('--- 12. Ringing ---\n fn = %.1f Hz | settling = %.2f s | f_in = %.2f Hz\n', fn, ts, f_in);
 fprintf(' input rpm band to avoid: %.0f - %.0f rpm | ZV shaper delay = %.3f s\n', 0.8*fn*60, 1.2*fn*60, 1/(2*fd));
 
 % 13. TIP ERROR (at payload radius)
@@ -288,19 +308,21 @@ T_lim = [ T_des*SF_contact^2;              % disc contact
           T_des*SF_w/SF_req_bolt;          % output pin bending
           T_des*SF_hole;                   % disc hole crush
           T_des*s0_6702/s0_req;            % 6702 static
+          T_des*s0_608/s0_req;             % 608 static
           T_des*s0_6807/s0_req;            % 6807 static (approx, couple-dominated)
+          T_des*SF_sh;                     % PLA shaft (approx, torsion part fixed by motor)
           T_des ];                         % motor stall
-names = {'disc contact','housing groove','output pin bend','disc hole crush','6702 static','6807 static','motor stall'};
+names = {'disc contact','housing groove','output pin bend','disc hole crush','6702 static', ...
+         '608 static','6807 static','PLA shaft','motor stall'};
 [T_allow,kmin] = min(T_lim);
-% Payload at L_pl: T_allow >= T_fric + g(m_w5 L_w5 + m L_pl) + alpha(m_w5 L_w5^2 + m L_pl^2)
 den   = g*L_pl + alpha*L_pl^2;
 base  = T_fric + g*m_w5*L_w5 + alpha*m_w5*L_w5^2;
-m_pl_T   = (T_allow - base)/den;                                 % gearbox strength
-T_mot_av = T_pull*i_g*eta - J_m*alpha*i_g^2*eta;                 % motor pull-out at output
-m_pl_mot = (T_mot_av - base)/den;                                % motor (dynamic)
-m_pl_hold= (T_hold*i_g*eta - T_fric - g*m_w5*L_w5)/(g*L_pl);     % motor holding, static
+m_pl_T   = (T_allow - base)/den;
+T_mot_av = T_pull*i_g*eta - J_m*alpha*i_g^2*eta;
+m_pl_mot = (T_mot_av - base)/den;
+m_pl_hold= (T_hold*i_g*eta - T_fric - g*m_w5*L_w5)/(g*L_pl);
 J_max_fn = k_t/(2*pi*f_n_min)^2;
-m_pl_fn  = (J_max_fn - m_w5*L_w5^2)/L_pl^2;                      % stiffness
+m_pl_fn  = (J_max_fn - m_w5*L_w5^2)/L_pl^2;
 fprintf('--- 14. Max allowable ---\n');
 for k = 1:numel(T_lim), fprintf(' %-18s T = %6.2f Nm\n', names{k}, T_lim(k)); end
 fprintf(' >> allowable output torque = %.2f Nm (limited by %s)\n', T_allow, names{kmin});
@@ -320,8 +342,10 @@ chk = {'Disc walls > w_min',          min(w1,w2) > w_min;
        'Pin web > w_min',             pin_gap > w_min;
        'Disc orbit clears bore',      orbit_cl > 0.3e-3;
        'No undercut',                 rho_pitch > rr_prof;
+       'Ring pin covers disc stack',  ax_cl >= 0;
        'Bolt inside 6807 seat',       bolt_6807 >= -1e-6;
-       'Bolt/insert clear shaft brg', bolt_se > w_min;
+       'Bolt/insert clear 608 seat',  bolt_se > w_min;
+       '608 seat wall > w_min',       w_seat > w_min;
        'Motor pull-out SF > 1.5',     T_pull/T_mot > 1.5;
        'Disc contact SF > 1 (stall)', SF_contact > 1;
        'Disc contact OK (operating)', T_des*SF_contact^2 > T_out;
@@ -329,7 +353,10 @@ chk = {'Disc walls > w_min',          min(w1,w2) > w_min;
        'Pin seated (gam < beta)',     gam_max < beta;
        'Output pin SF > 2',           SF_w > SF_req_bolt;
        'Disc hole crush SF > 1',      SF_hole > 1;
+       'PLA shaft SF > 1 (stall)',    SF_sh > 1;
+       'Shaft deflection < 10% e',    y_max < 0.1*e;
        '6702 static s0 > 2',          s0_6702 > s0_req;
+       '608 static s0 > 2',           s0_608 > s0_req;
        '6807 static s0 > 2',          s0_6807 > s0_req;
        'fn > f_n_min',                fn > f_n_min;
        'Inertia ratio < 30',          J_ratio < 30};

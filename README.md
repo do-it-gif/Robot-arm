@@ -66,7 +66,7 @@ Still open: backlash is not measured (10 arcmin assumed, which is 1.6 mm at the 
 
 ## J5 wrist joint
 
-Compact version of the same architecture for a NEMA17: 20 ring pins on a 48 mm pin circle, 0.75 mm eccentricity, two 4.75 mm discs, 6702 eccentric bearings, two 6807 housing bearings, 6001 shaft-end bearings, bare M5 output pins on a 30 mm circle.
+Compact version of the same architecture for a NEMA17: 20 ring pins (dia 4.5) on a 48 mm pin circle, 0.75 mm eccentricity, two 5 mm discs, 6702 eccentric bearings, two 6807 housing bearings, 608 shaft-end bearings, bare M5 output pins on a 30 mm circle. All structural parts printed in PLA, including the eccentric shaft.
 
 **Load case.** Wrist pitch with the link horizontal: gravity torque acts on the joint axis (0.6 kg at 60 mm plus 1 kg payload at 120 mm).
 
@@ -74,25 +74,42 @@ Compact version of the same architecture for a NEMA17: 20 ring pins on a 48 mm p
 |---|---|---|
 | Gravity torque / total output torque needed | 1.53 Nm / 1.67 Nm | |
 | Motor pull-out safety factor | 4.28 | ok |
-| Output pin bending at stall | 110 MPa, safety factor 5.8 | ok |
-| 6807 housing bearings | static safety 15.4 | ok |
+| Output pin bending at stall | 115 MPa, safety factor 5.6 | ok |
+| 608 shaft-end bearings | static safety 5.8 | ok |
+| 6807 housing bearings | static safety 15.3 | ok |
 | First natural frequency | 90 Hz (limit 10 Hz) | ok |
 | Inertia ratio | 5.2:1 | ok |
-| Disc contact pressure at the 1 kg operating load | 48 MPa against 45 MPa allowable | **fail**, 7% over |
-| Disc contact pressure at stall (10.4 Nm) | 120 MPa against 45 MPa | **fail** |
-| Allowable output torque | 1.45 Nm against 1.67 Nm needed | **rated 0.8 kg, not 1 kg** |
-| 6702 eccentric bearing static safety at stall | 0.98 against a required 2.0 | **fail** |
-| Housing wall behind ring pins | 0.5 mm against a 1.0 mm minimum | **fail** |
-| Bolt / insert clearance to shaft-end bearing seat | -2.5 mm | **fail** |
+| Disc contact pressure at the 1 kg operating load | 46.5 MPa against 45 MPa allowable | **fail**, 3% over |
+| Disc contact pressure at stall (10.4 Nm) | 116 MPa against 45 MPa | **fail** |
+| Allowable output torque | 1.56 Nm against 1.67 Nm needed | **rated 0.9 kg, not 1 kg** |
+| 6702 eccentric bearing static safety at stall | 0.74 against a required 2.0 | **fail** |
+| PLA eccentric shaft at stall (bending + torsion) | 28.5 MPa von Mises, safety factor 0.70 | **fail** |
+| Ring pin length vs disc stack | 10 mm pin, 10.5 mm stack | **fail** |
+| Housing wall behind ring pins | 0.75 mm against a 1.0 mm minimum | **fail** |
+| Bolt / insert clearance to 608 seat | 0.5 mm against a 1.0 mm minimum | **fail** |
 
 ### The failed checks: cause and fix
 
 | Failed check | Why it fails | Fix |
 |---|---|---|
-| Disc contact | The small 48 mm pin circle gives a tight lobe radius (effective contact radius about 1.1 mm), and the discs are only 4.75 mm thick. | Rated for 0.8 kg for now. About 15% more contact length (thicker discs with longer ring pins) brings the 1 kg operating case inside the limit. Motor current limited so stall torque is never reached. |
-| 6702 static safety at stall | At full stall the eccentric bearing sees 419 N against a derated static rating of 413 N. | Same current limit: at the operating load it sees 67 N, a static safety above 6. |
-| Housing wall | 54 mm housing over a 48 mm pin circle with dia 5 pins leaves 0.5 mm of printed wall. | Increase the housing diameter to 56 mm (1.5 mm wall), or use dia 4 ring pins (1.0 mm wall). |
-| Bolt / insert vs bearing seat | The 7 mm heat-set inserts on the 30 mm bolt circle overlap radially with the 28 mm seat of the 6001 shaft-end bearing. | Use a smaller shaft-end bearing (a 608 clears by 0.5 mm, a 6702 by 1.0 mm), or separate insert and bearing seat axially. |
+| Disc contact | The small 48 mm pin circle gives a tight lobe radius (effective contact radius about 1.1 mm) on a printed surface. | Rated for 0.9 kg for now. Motor current limited so stall torque is never reached. Longer term: longer contact (thicker discs, longer pins) or a tougher disc material. |
+| 6702 static safety at stall | At stall the eccentric bearing carries the ring-pin and output-pin reactions together: 558 N against a derated static rating of 413 N. | Same current limit: at the operating load it sees 90 N, a static safety of about 4.6. |
+| PLA shaft at stall | 8 mm printed section over a 5 mm motor bore (1.5 mm wall). | Current limit (safety about 4 at the operating load); an aluminium or steel shaft. |
+| Ring pin length | Two 5 mm discs plus a 0.5 mm spacer are longer than the 10 mm pins. | Longer pins (12 mm) with matching groove depth. |
+| Housing wall | 54 mm housing over a 48 mm pin circle with dia 4.5 pins. | Increase the housing diameter to 56 mm (1.75 mm wall). |
+| Bolt / insert vs 608 seat | 7 mm heat-set inserts on the 30 mm bolt circle sit 0.5 mm from the 22 mm bearing seat. | Separate insert and bearing seat axially, or use smaller inserts. |
+
+### Errata (v1 to v2, November 2026)
+
+The first version of `j5/checks.m` had errors, found in a review after publishing:
+
+- Inputs did not match the build: ring pin diameter (5 to 4.5 mm), disc thickness (4.75 to 5 mm), shaft-end bearings (6001 to 608), shaft material (aluminium to PLA).
+- The 6702 load ignored the output-pin reaction on the disc; it is now the vector sum of ring-pin and output-pin forces, taken at the worst output-pin phase (419 N to 558 N at stall).
+- The 6807 couple used the eccentric bearing force instead of the ring-pin resultant on the housing.
+- Added checks: PLA shaft stress, shaft deflection, 608 static safety, ring pin length versus disc stack. Axial spans are now derived from part widths.
+- The back-driven stall torque (T_hold * i / eta = 16.25 Nm) is now reported; the design case stays at driving stall (10.4 Nm).
+
+The v1 script is kept in the git history. v2 is under external review.
 
 ## Assumptions and limits of the calculations
 
